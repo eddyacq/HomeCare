@@ -106,13 +106,13 @@ class FirebaseAuthProvider implements AuthProvider {
       await user.updateDisplayName(name);
 
       // Create or update the Firestore user document
-      final firestore = FirestoreService();
-      await firestore.createUserDocument(
-        uid: user.uid,
-        name: name,
-        phone: phone,
-        email: user.email ?? '',
-      );
+      // final firestore = FirestoreService();
+      // await firestore.createUserDocument(
+      //   uid: user.uid,
+      //   name: name,
+      //   phone: phone,
+      //   email: user.email ?? '',
+      // );
 
       return AuthUser.fromFirebase(user);
     } on FirebaseAuthException catch (e) {

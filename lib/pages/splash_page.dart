@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/services/auth/auth_service.dart';
+import 'home_shell.dart';
 import 'phone_entry_page.dart';
 import 'home_page.dart';
 
@@ -24,7 +25,7 @@ class _SplashPageState extends State<SplashPage> {
     final user = AuthService.firebase().currentUser;
     if (user != null) {
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomePage()),
+        MaterialPageRoute(builder: (_) => const HomeShell()),
       );
     } else {
       Navigator.of(context).pushReplacement(

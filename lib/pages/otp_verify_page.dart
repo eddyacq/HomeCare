@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../core/services/auth/auth_service.dart';
 import '../core/services/auth/auth_exceptions.dart';
 import 'home_page.dart';
+import '../core/services/api/api_client.dart';
+import 'home_shell.dart';
 
 class OtpVerifyPage extends StatefulWidget {
   final String phoneNumber;
@@ -90,11 +92,17 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
         verificationId: widget.verificationId,
       );
 
+      await ApiClient.instance.post('/auth/sync', body: {
+        'role': 'client',
+        'name': widget.name,
+        'phone': widget.phoneNumber,
+      });
+
       if (!mounted) return;
 
       // Success — go to home
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const HomePage()),
+        MaterialPageRoute(builder: (_) => const HomeShell()),
             (route) => false,
       );
     } on InvalidOTPAuthException {
@@ -105,6 +113,9 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
       setState(() => _isLoading = false);
       _showError('Code has expired. Please request a new one.');
       _clearBoxes();
+    } on ApiException catch (e) {
+      setState(() => _isLoading = false);
+      _showError('Verified, but couldn\'t reach the server: ${e.message}');
     } catch (_) {
       setState(() => _isLoading = false);
       _showError('Something went wrong. Please try again.');

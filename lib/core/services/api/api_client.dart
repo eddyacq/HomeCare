@@ -10,7 +10,7 @@ import 'package:http/http.dart' as http;
 ///   iOS simulator    -> 'http://localhost:4000/v1'
 ///   Physical device  -> 'http://<your-computer-LAN-IP>:4000/v1'
 class ApiClient {
-  static const String baseUrl = 'http://10.0.2.2:4000/v1';
+  static const String baseUrl = 'https://homecare-api-hyrl.onrender.com';
 
   ApiClient._();
   static final ApiClient instance = ApiClient._();
