@@ -169,6 +169,8 @@ class _BookingStatusPageState extends State<BookingStatusPage> {
     final notes = booking['notes'] as String?;
     final scheduledAt = booking['scheduledAt'] as String?;
     final canCancel = !['completed', 'cancelled'].contains(status);
+    final hasReview = booking['hasReview'] == true;
+    final reviewRating = booking['reviewRating'] as int?;
 
     final currentStepIndex = _steps.indexOf(status);
 
@@ -343,38 +345,61 @@ class _BookingStatusPageState extends State<BookingStatusPage> {
 
             if (status == 'completed') ...[
               const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  onPressed: () async {
-                    final result = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(
-                        builder: (_) => ReviewPage(
-                          bookingId: booking['id'],
-                          workerName: workerName ?? 'your worker',
-                        ),
+              if (hasReview)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: const Color(0xFFF8F7F2), borderRadius: BorderRadius.circular(12)),
+                  child: Row(
+                    children: [
+                      Row(
+                        children: List.generate(5, (i) {
+                          final filled = i < (reviewRating ?? 0);
+                          return Icon(
+                            filled ? Icons.star_rounded : Icons.star_outline_rounded,
+                            size: 18,
+                            color: filled ? const Color(0xFFEF9F27) : const Color(0xFFCAC8BE),
+                          );
+                        }),
                       ),
-                    );
-                    if (result == true) {
-                      _loadBooking(); // refresh so the button can reflect "reviewed"
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Thanks for your feedback!'), backgroundColor: Color(0xFF3B6D11)),
-                        );
+                      const SizedBox(width: 8),
+                      const Text('You rated this service', style: TextStyle(fontSize: 13, color: Color(0xFF888780))),
+                    ],
+                  ),
+                )
+              else
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      final result = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => ReviewPage(
+                            bookingId: booking['id'],
+                            workerName: workerName ?? 'your worker',
+                          ),
+                        ),
+                      );
+                      if (result == true) {
+                        _loadBooking();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Thanks for your feedback!'), backgroundColor: Color(0xFF3B6D11)),
+                          );
+                        }
                       }
-                    }
-                  },
-                  icon: const Icon(Icons.star_outline_rounded, size: 18),
-                  label: const Text('Rate this service', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF185FA5),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
+                    },
+                    icon: const Icon(Icons.star_outline_rounded, size: 18),
+                    label: const Text('Rate this service', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF185FA5),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      elevation: 0,
+                    ),
                   ),
                 ),
-              ),
             ],
           ],
         ),
