@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/services/auth/auth_service.dart';
+import '../../pages/worker_discovery_page.dart';
 
 class HomeTab extends StatelessWidget {
   const HomeTab({super.key});
@@ -113,9 +114,13 @@ class HomeTab extends StatelessWidget {
                   label: service.label,
                   color: service.color,
                   onTap: () {
-                    // TODO: navigate to worker discovery screen for this service
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('${service.label} — coming soon')),
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => WorkerDiscoveryPage(
+                          serviceType: service.label.toLowerCase(), // 'cleaning', 'laundry', etc.
+                          serviceLabel: service.label,
+                        ),
+                      ),
                     );
                   },
                 );
