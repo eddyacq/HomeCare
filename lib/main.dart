@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'core/services/fcm/fcm_service.dart';
 import 'firebase_options.dart';
 import 'core/services/auth/auth_service.dart';
 import 'pages/splash_page.dart';
@@ -9,6 +10,8 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  await FcmService.init();
+
   runApp(const MyApp());
 }
 
