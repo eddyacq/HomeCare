@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/services/auth/auth_service.dart';
 import '../core/services/auth/auth_exceptions.dart';
+import '../core/services/fcm/fcm_service.dart';
 import 'home_page.dart';
 import '../core/services/api/api_client.dart';
 import 'home_shell.dart';
+import '../core/services/socket/socket_service.dart';
 
 class OtpVerifyPage extends StatefulWidget {
   final String phoneNumber;
@@ -97,6 +99,9 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
         'name': widget.name,
         'phone': widget.phoneNumber,
       });
+
+      await FcmService.registerToken();        // if not already there
+      await SocketService.instance.connect();
 
       if (!mounted) return;
 
