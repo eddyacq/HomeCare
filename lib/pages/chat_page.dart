@@ -25,47 +25,71 @@ class _ChatPageState extends State<ChatPage> {
   final List<Map<String, dynamic>> _messages = [];
   bool _loadingHistory = true;
   bool _sending = false;
+  String? _historyError;
   Function? _cleanupListener;
-
-  late final String? _myUid;
   int? _myUserId;
 
   @override
   void initState() {
     super.initState();
-    _myUid = FirebaseAuth.instance.currentUser?.uid;
     _init();
   }
 
   Future<void> _init() async {
-    // Load history first
-    try {
-      final res = await ApiClient.instance.get('/bookings/${widget.bookingId}/messages');
-      final history = (res['data'] as List).cast<Map<String, dynamic>>();
-      setState(() {
-        _messages.addAll(history);
-        _loadingHistory = false;
-      });
-      _scrollToBottom();
-    } catch (_) {
-      setState(() => _loadingHistory = false);
-    }
-
-    // Get my internal user id from the first message I sent, or from /auth/me
+    // Fetch my user ID FIRST so _isMe() works correctly when history renders
     try {
       final me = await ApiClient.instance.get('/auth/me');
       _myUserId = (me['data'] as Map<String, dynamic>?)?['id'] as int?;
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[CHAT] Failed to fetch /auth/me: $e');
+    }
+
+    // Load message history
+    try {
+      final res = await ApiClient.instance
+          .get('/bookings/${widget.bookingId}/messages');
+      final history =
+      (res['data'] as List).cast<Map<String, dynamic>>();
+      debugPrint('[CHAT] Loaded ${history.length} messages for booking ${widget.bookingId}');
+      if (mounted) {
+        setState(() {
+          _messages.addAll(history);
+          _loadingHistory = false;
+        });
+        _scrollToBottom();
+      }
+    } catch (e) {
+      debugPrint('[CHAT] History fetch failed: $e');
+      if (mounted) {
+        setState(() {
+          _historyError = 'Could not load messages. Pull down to retry.';
+          _loadingHistory = false;
+        });
+      }
+    }
 
     // Connect socket and join room
     await SocketService.instance.connect();
     SocketService.instance.joinBooking(widget.bookingId);
 
-    // Listen for new messages
+    // Remove any previous listener before adding a new one — prevents
+    // duplicate messages when ChatPage is pushed multiple times per session
+    SocketService.instance.removeMessageListener();
     _cleanupListener = SocketService.instance.onMessage((msg) {
-      setState(() => _messages.add(msg));
-      _scrollToBottom();
+      if (mounted) {
+        setState(() => _messages.add(msg));
+        _scrollToBottom();
+      }
     });
+  }
+
+  Future<void> _retryHistory() async {
+    setState(() {
+      _loadingHistory = true;
+      _historyError = null;
+      _messages.clear();
+    });
+    await _init();
   }
 
   void _scrollToBottom() {
@@ -83,25 +107,20 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _send() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _sending) return;
-
     _controller.clear();
     setState(() => _sending = true);
-
     SocketService.instance.sendMessage(widget.bookingId, text);
-
     setState(() => _sending = false);
   }
 
-  bool _isMe(Map<String, dynamic> msg) {
-    return msg['senderId'] == _myUserId;
-  }
+  bool _isMe(Map<String, dynamic> msg) =>
+      msg['senderId'] == _myUserId;
 
   String _formatTime(String iso) {
     final dt = DateTime.parse(iso).toLocal();
     final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
     final m = dt.minute.toString().padLeft(2, '0');
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
-    return '$h:$m $period';
+    return '$h:$m ${dt.hour >= 12 ? 'PM' : 'AM'}';
   }
 
   @override
@@ -131,8 +150,8 @@ class _ChatPageState extends State<ChatPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.workerName,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600,
-                    color: Color(0xFF1A1A1A))),
+                style: const TextStyle(fontSize: 15,
+                    fontWeight: FontWeight.w600, color: Color(0xFF1A1A1A))),
             Text(service,
                 style: const TextStyle(fontSize: 12, color: Color(0xFF888780))),
           ],
@@ -140,98 +159,124 @@ class _ChatPageState extends State<ChatPage> {
       ),
       body: Column(
         children: [
-          // Messages list
           Expanded(
             child: _loadingHistory
                 ? const Center(child: CircularProgressIndicator(
                 color: Color(0xFF185FA5), strokeWidth: 2))
+                : _historyError != null
+                ? Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.wifi_off_rounded,
+                        size: 36, color: Color(0xFFB4B2A9)),
+                    const SizedBox(height: 12),
+                    Text(_historyError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13,
+                            color: Color(0xFF888780), height: 1.5)),
+                    const SizedBox(height: 16),
+                    TextButton(
+                      onPressed: _retryHistory,
+                      child: const Text('Retry',
+                          style: TextStyle(color: Color(0xFF185FA5))),
+                    ),
+                  ],
+                ),
+              ),
+            )
                 : _messages.isEmpty
                 ? const Center(
                 child: Text('No messages yet.\nSay hello!',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Color(0xFF9B9A92), height: 1.6)))
-                : ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              itemCount: _messages.length,
-              itemBuilder: (_, i) {
-                final msg = _messages[i];
-                final isMe = _isMe(msg);
-                final createdAt = msg['createdAt'] as String?;
+                    style: TextStyle(fontSize: 13,
+                        color: Color(0xFF9B9A92), height: 1.6)))
+                : RefreshIndicator(
+              onRefresh: _retryHistory,
+              child: ListView.builder(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                itemCount: _messages.length,
+                itemBuilder: (_, i) {
+                  final msg = _messages[i];
+                  final isMe = _isMe(msg);
+                  final createdAt = msg['createdAt'] as String?;
 
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    mainAxisAlignment: isMe
-                        ? MainAxisAlignment.end
-                        : MainAxisAlignment.start,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      if (!isMe) ...[
-                        Container(
-                          width: 28, height: 28,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE1F5EE),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            widget.workerName.isNotEmpty
-                                ? widget.workerName[0].toUpperCase()
-                                : 'W',
-                            style: const TextStyle(fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF0F6E56)),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Flexible(
-                        child: Column(
-                          crossAxisAlignment: isMe
-                              ? CrossAxisAlignment.end
-                              : CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: isMe
-                                    ? const Color(0xFF185FA5)
-                                    : const Color(0xFFF1EFE8),
-                                borderRadius: BorderRadius.only(
-                                  topLeft: const Radius.circular(16),
-                                  topRight: const Radius.circular(16),
-                                  bottomLeft: Radius.circular(isMe ? 16 : 4),
-                                  bottomRight: Radius.circular(isMe ? 4 : 16),
-                                ),
-                              ),
-                              child: Text(
-                                msg['text'] as String? ?? '',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isMe ? Colors.white : const Color(0xFF2C2C2A),
-                                  height: 1.4,
-                                ),
-                              ),
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      mainAxisAlignment: isMe
+                          ? MainAxisAlignment.end
+                          : MainAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (!isMe) ...[
+                          Container(
+                            width: 28, height: 28,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE1F5EE),
+                              borderRadius: BorderRadius.circular(14),
                             ),
-                            if (createdAt != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 3),
-                                child: Text(_formatTime(createdAt),
-                                    style: const TextStyle(fontSize: 10.5,
-                                        color: Color(0xFFB4B2A9))),
+                            alignment: Alignment.center,
+                            child: Text(
+                              widget.workerName.isNotEmpty
+                                  ? widget.workerName[0].toUpperCase()
+                                  : 'W',
+                              style: const TextStyle(fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF0F6E56)),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: isMe
+                                ? CrossAxisAlignment.end
+                                : CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: isMe
+                                      ? const Color(0xFF185FA5)
+                                      : const Color(0xFFF1EFE8),
+                                  borderRadius: BorderRadius.only(
+                                    topLeft: const Radius.circular(16),
+                                    topRight: const Radius.circular(16),
+                                    bottomLeft: Radius.circular(isMe ? 16 : 4),
+                                    bottomRight: Radius.circular(isMe ? 4 : 16),
+                                  ),
+                                ),
+                                child: Text(
+                                  msg['text'] as String? ?? '',
+                                  style: TextStyle(fontSize: 14,
+                                      color: isMe
+                                          ? Colors.white
+                                          : const Color(0xFF2C2C2A),
+                                      height: 1.4),
+                                ),
                               ),
-                          ],
+                              if (createdAt != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Text(_formatTime(createdAt),
+                                      style: const TextStyle(fontSize: 10.5,
+                                          color: Color(0xFFB4B2A9))),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
-
           // Input bar
           Container(
             padding: EdgeInsets.fromLTRB(
@@ -258,7 +303,8 @@ class _ChatPageState extends State<ChatPage> {
                         hintText: 'Type a message...',
                         hintStyle: TextStyle(color: Color(0xFF9B9A92), fontSize: 14),
                         border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        contentPadding: EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 10),
                       ),
                       onSubmitted: (_) => _send(),
                     ),
@@ -278,7 +324,8 @@ class _ChatPageState extends State<ChatPage> {
                         padding: EdgeInsets.all(10),
                         child: CircularProgressIndicator(
                             strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.send_rounded, size: 18, color: Colors.white),
+                        : const Icon(Icons.send_rounded,
+                        size: 18, color: Colors.white),
                   ),
                 ),
               ],

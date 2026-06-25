@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/services/api/api_client.dart';
 import 'booking_confirm_page.dart';
+import 'worker_reviews_page.dart';
 
 /// Shown when a client taps a service card on Home. Lists available
 /// workers for that service, pulled from GET /workers?service=...
@@ -255,9 +256,27 @@ class _WorkerCard extends StatelessWidget {
                         ),
                         if (ratingCount > 0) ...[
                           const SizedBox(width: 3),
-                          Text(
-                            '($ratingCount)',
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF888780)),
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => WorkerReviewsPage(
+                                    workerId: worker['id'],
+                                    workerName: name,
+                                    ratingAverage: rating,
+                                    ratingCount: ratingCount,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Text(
+                              '($ratingCount)',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: Color(0xFF185FA5),
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
                           ),
                         ],
                         if (languages.isNotEmpty) ...[
