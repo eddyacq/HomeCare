@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/services/api/api_client.dart';
 import 'review_page.dart';
+import 'file_complaint_page.dart';
 
 /// Detail screen for a single booking. Reached by tapping a booking card
 /// on the Bookings tab. Shows status, worker, schedule, address, notes,
@@ -400,6 +401,37 @@ class _BookingStatusPageState extends State<BookingStatusPage> {
                     ),
                   ),
                 ),
+            ],
+
+            if (status != 'cancelled') ...[
+              const SizedBox(height: 20),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () async {
+                    final result = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => FileComplaintPage(
+                          bookingId: booking['id'],
+                          workerName: workerName,
+                        ),
+                      ),
+                    );
+                    if (result == true && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Report submitted. Our team will follow up.'),
+                          backgroundColor: Color(0xFF3B6D11),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.flag_outlined, size: 16, color: Color(0xFF888780)),
+                  label: const Text(
+                    'Report an issue with this booking',
+                    style: TextStyle(fontSize: 13, color: Color(0xFF888780), fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ),
             ],
           ],
         ),
